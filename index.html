@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Room</title>
+<style>
+:root{--maroon:#7a0019;--ink:#1d1d1d;--muted:#5a5a5a;--line:#d6d2cc;--bg:#faf8f5;--ok:#1f6b3a;--bad:#a3201d}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Times New Roman",Times,"Liberation Serif",serif;color:var(--ink);background:var(--bg);font-size:18px;line-height:1.45}
+header{background:var(--maroon);color:#fff;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+header img{height:54px}
+header .t{text-align:center;flex:1}
+header h1{margin:0;font-size:28px}
+header p{margin:0;font-size:17px;font-style:italic}
+@media(max-width:600px){header img{height:36px}header h1{font-size:22px}}
+main{max-width:1180px;margin:0 auto;padding:12px 12px 30px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:12px}
+h2{font-size:20px;margin:0 0 6px;color:var(--maroon)}
+input[type=text]{font-family:inherit;font-size:17px;padding:6px 10px;border:1px solid #b9b3aa;border-radius:6px}
+textarea{width:100%;min-height:260px;font-family:"Courier New",monospace;font-size:17px;padding:8px;border:1px solid #b9b3aa;border-radius:6px;line-height:1.4}
+button{font-family:inherit;font-size:16px;padding:7px 12px;border-radius:6px;border:1px solid var(--maroon);background:#fff;color:var(--maroon);cursor:pointer}
+button.main{background:var(--maroon);color:#fff}
+button.on{background:var(--maroon);color:#fff}
+.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.small{font-size:15px;color:var(--muted)}
+.err{color:var(--bad);font-size:16px;margin-top:6px}
+#room{width:100%;height:auto;display:block;border-radius:6px;cursor:pointer;touch-action:manipulation}
+.msg{padding:8px 12px;border-radius:6px;margin-top:8px;font-size:17px}
+.msg.ok{background:#e3f2e7;color:var(--ok)}
+.msg.bad{background:#f8e4e2;color:var(--bad)}
+.msg.info{background:#f2efe9}
+.task{padding:5px 0;border-bottom:1px solid #eee;font-size:16px}
+.task:last-child{border-bottom:0}
+.task .n{display:inline-block;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--maroon);color:var(--maroon);text-align:center;line-height:19px;font-weight:bold;margin-right:6px;font-size:13px}
+.task.done .n{background:var(--ok);border-color:var(--ok);color:#fff}
+.task.done{color:var(--ok)}
+code{font-family:"Courier New",monospace;background:#f2efe9;padding:0 4px;border-radius:3px}
+table.ref{border-collapse:collapse;width:100%;font-size:15px}
+table.ref td{border-bottom:1px solid #eee;padding:4px 6px;vertical-align:top}
+#log{font-family:"Courier New",monospace;font-size:14px;max-height:130px;overflow:auto;background:#f6f3ee;border-radius:6px;padding:6px 8px;margin-top:6px}
+.codebox{font-family:"Courier New",monospace;font-size:20px;font-weight:bold;letter-spacing:1px;color:var(--maroon)}
+.hide{display:none}
+details summary{cursor:pointer;color:var(--maroon);font-weight:bold}
+footer{text-align:center;font-size:14px;color:var(--muted);padding:8px}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo-iiitk-white-text.png" alt="IIIT Kottayam">
+  <div class="t"><h1>Robot Room</h1><p>Sense, plan, act</p></div>
+  <img src="logo-factsh-white.png" alt="FACTS-H Lab">
+</header>
+<main>
+<div class="grid">
+<div>
+  <div class="card">
+    <div class="row"><span class="small">Group</span><input type="text" id="group" placeholder="Group number" style="width:140px" oninput="$('gerr').textContent=''"><span id="gerr" class="err" style="margin:0"></span></div>
+  </div>
+  <div class="card">
+    <h2>The room</h2>
+    <div class="small">Move the robot from the door to the desk.<br>Select an object and click a square to place it. Click again to remove it.</div>
+    <div class="row" style="margin:6px 0"><button id="pChair" class="on" onclick="setPlace('chair')">Chair</button><button id="pBox" onclick="setPlace('box')">Box</button><button id="pWall" onclick="setPlace('wall')">Wall</button><button onclick="clearRoom()">Clear room</button><button onclick="defaultRoom()">Example room</button></div>
+    <canvas id="room" width="640" height="480"></canvas>
+    <div class="row" style="margin-top:8px"><button class="main" onclick="surprise()">Surprise!</button><span class="small">Moves one object onto the robot's path.</span></div>
+    <div id="smsg"></div>
+  </div>
+  <div class="card">
+    <h2>Swap rooms</h2>
+    <div class="small">Your room code:</div>
+    <div class="codebox" id="code"></div>
+    <div class="row" style="margin-top:6px"><input type="text" id="codeIn" placeholder="Another group's code" style="flex:1;min-width:160px" oninput="$('cmsg').innerHTML=''"><button onclick="loadCode()">Load room</button></div>
+    <div id="cmsg"></div>
+  </div>
+</div>
+<div>
+  <div class="card">
+    <h2>Your tasks</h2>
+    <div class="task" id="t1"><span class="n">1</span><b>Build:</b> Place at least 3 objects in the room.</div>
+    <div class="task" id="t2"><span class="n">2</span><b>Reach:</b> Make the robot reach the desk.</div>
+    <div class="task" id="t3"><span class="n">3</span><b>Surprise:</b> Press Surprise! Run again. What happens?</div>
+    <div class="task" id="t4"><span class="n">4</span><b>Protect:</b> Use <code>LOOK</code> to avoid crashes. Test 3 surprises. <span id="streak"></span></div>
+    <div class="task" id="t5"><span class="n">5</span><b>Swap:</b> Try to reach the desk in another group's room.</div>
+    <div class="small" style="margin-top:4px"><b>Extra:</b> Can your robot go around the obstacle?</div>
+  </div>
+  <div class="card">
+    <h2>Robot program</h2>
+    <div class="row" style="margin-bottom:6px"><span class="small">Try an example:</span><button onclick="example(1)">Move without looking</button><button onclick="example(2)">Look before moving</button></div>
+    <textarea id="prog" spellcheck="false" oninput="$('perr').textContent=''"></textarea>
+    <div id="perr" class="err"></div>
+    <div class="row" style="margin-top:6px"><button class="main" id="runBtn" onclick="run()">Run</button><button onclick="resetRobot()">Reset robot</button><label class="small"><input type="checkbox" id="fast"> Fast mode</label></div>
+    <div id="result"></div>
+    <div id="log"></div>
+  </div>
+  <div class="card">
+    <h2>Robot safety report</h2>
+    <div class="small">Your room, your program and how safely the robot did.</div>
+    <div class="row" style="margin-top:6px"><button class="main" onclick="downloadCard()">Download report</button></div>
+    <div id="kerr" class="err"></div>
+  </div>
+  <div class="card">
+    <details><summary>Robot commands</summary>
+    <table class="ref">
+      <tr><td><code>FORWARD 3</code></td><td>Move 3 squares ahead. If something is in the way, the robot crashes.</td></tr>
+      <tr><td><code>TURN LEFT</code> / <code>TURN RIGHT</code></td><td>Turn on the spot.</td></tr>
+      <tr><td><code>LOOK</code></td><td>Sense the square just ahead: clear, blocked or desk.</td></tr>
+      <tr><td><code>IF BLOCKED</code> … <code>END</code></td><td>Do the lines inside only if the last LOOK found something in the way.</td></tr>
+      <tr><td><code>IF CLEAR</code> … <code>END</code></td><td>Do the lines inside only if the last LOOK found the way clear (or the desk).</td></tr>
+      <tr><td><code>REPEAT 5</code> … <code>END</code></td><td>Do the lines inside 5 times.</td></tr>
+      <tr><td><code>STOP</code></td><td>Stop the robot.</td></tr>
+    </table>
+    <p class="small">One command per line. Capitals or small letters both work. Lines starting with # are notes and are ignored.</p>
+    </details>
+  </div>
+</div>
+</div>
+</main>
+<footer>AICTE QIP PG Programme in AI &amp; DS &middot; IIIT Kottayam &middot; FACTS-H Lab</footer>
+<script>
+const $=id=>document.getElementById(id);
+const COLS=8,ROWS=6,C=80,START={x:0,y:5},DESK={x:7,y:0};
+const DX=[0,1,0,-1],DY=[-1,0,1,0];
+const ALPH="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz";
+const TYPES={chair:'c',box:'b',wall:'w'},TNAME={c:'chair',b:'box',w:'wall'};
+let obs={},place='chair',robot=null,trail=[],running=false,lastPath=[],moved=null;
+let state={runs:0,reached:false,surprised:false,surpriseRuns:0,streak:0,best:0,swap:false,swapCode:null,last:null};
+const cv=$('room'),ctx=cv.getContext('2d');
+const key=(x,y)=>x+','+y;
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function setPlace(p){place=p;['Chair','Box','Wall'].forEach(n=>$('p'+n).classList.toggle('on',n.toLowerCase()===p))}
+function defaultRoom(){obs={};[[2,2,'c'],[4,4,'b'],[5,1,'c'],[3,3,'w'],[6,3,'b']].forEach(([x,y,t])=>obs[key(x,y)]=t);moved=null;afterRoomChange()}
+function clearRoom(){obs={};moved=null;afterRoomChange()}
+function afterRoomChange(){resetRobot();updateCode();checkTasks();$('smsg').innerHTML=''}
+function draw(){
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){ctx.strokeStyle='#d6d2cc';ctx.lineWidth=1;ctx.strokeRect(x*C+.5,y*C+.5,C,C)}
+  cell(START.x,START.y,'#f2efe9');label(START.x,START.y,'door',16);
+  cell(DESK.x,DESK.y,'#f5d78e');label(DESK.x,DESK.y,'DESK',18,true);
+  trail.forEach((p,i)=>{if(i<trail.length-1){ctx.fillStyle='rgba(31,107,58,.35)';ctx.beginPath();ctx.arc(p.x*C+C/2,p.y*C+C/2,7,0,7);ctx.fill()}});
+  for(const k in obs){const [x,y]=k.split(',').map(Number),t=obs[k];
+    if(t==='w'){ctx.fillStyle='#5a5a5a';ctx.fillRect(x*C+3,y*C+3,C-6,C-6);label(x,y,'wall',15,false,'#fff')}
+    else if(t==='b'){ctx.fillStyle='#c79a5b';ctx.fillRect(x*C+14,y*C+14,C-28,C-28);ctx.strokeStyle='#7d5a2b';ctx.lineWidth=2;ctx.strokeRect(x*C+14,y*C+14,C-28,C-28);label(x,y,'box',15)}
+    else{ctx.fillStyle='#8fa3c4';ctx.fillRect(x*C+18,y*C+12,C-36,C-34);ctx.fillRect(x*C+18,y*C+C-26,8,14);ctx.fillRect(x*C+C-26,y*C+C-26,8,14);label(x,y,'chair',15)}
+    if(moved===k){ctx.strokeStyle='#e0a800';ctx.lineWidth=4;ctx.strokeRect(x*C+4,y*C+4,C-8,C-8)}
+  }
+  if(robot){const cx=robot.x*C+C/2,cy=robot.y*C+C/2;
+    if(robot.look){const lx=robot.x+DX[robot.d],ly=robot.y+DY[robot.d];if(inside(lx,ly)){ctx.fillStyle=robot.look==='blocked'?'rgba(163,32,29,.25)':'rgba(255,212,0,.35)';ctx.fillRect(lx*C+2,ly*C+2,C-4,C-4)}}
+    ctx.fillStyle=robot.crashed?'#a3201d':'#1f6b3a';ctx.beginPath();ctx.arc(cx,cy,26,0,7);ctx.fill();
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(robot.d*Math.PI/2);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,-20);ctx.lineTo(10,-4);ctx.lineTo(-10,-4);ctx.closePath();ctx.fill();ctx.restore();
+  }
+}
+function cell(x,y,c){ctx.fillStyle=c;ctx.fillRect(x*C+1,y*C+1,C-2,C-2)}
+function label(x,y,t,fs,b,col){ctx.fillStyle=col||'#1d1d1d';ctx.font=(b?'bold ':'')+fs+'px "Times New Roman", serif';ctx.textAlign='center';ctx.fillText(t,x*C+C/2,y*C+C-8);ctx.textAlign='left'}
+function inside(x,y){return x>=0&&y>=0&&x<COLS&&y<ROWS}
+cv.addEventListener('click',e=>{
+  if(running)return;
+  const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*COLS),y=Math.floor((e.clientY-r.top)/r.height*ROWS);
+  if(!inside(x,y))return;
+  if((x===START.x&&y===START.y)||(x===DESK.x&&y===DESK.y)){$('smsg').innerHTML='<div class="msg info">The door and the desk must stay free.</div>';return}
+  const k=key(x,y);if(obs[k])delete obs[k];else obs[k]=TYPES[place];moved=null;afterRoomChange();
+});
+function updateCode(){
+  const parts=Object.keys(obs).map(k=>{const [x,y]=k.split(',').map(Number);return obs[k].toUpperCase()+ALPH[y*COLS+x]}).sort();
+  $('code').textContent=parts.length?parts.join(''):'(empty room)';
+}
+function loadCode(){
+  const s=$('codeIn').value.replace(/\s+/g,'');
+  if(!s){$('cmsg').innerHTML='<div class="err">Type a room code first.</div>';return}
+  if(s.length%2){$('cmsg').innerHTML='<div class="err">Invalid room code. Please check and try again.</div>';return}
+  const o={};
+  for(let i=0;i<s.length;i+=2){const t=s[i].toLowerCase(),n=ALPH.indexOf(s[i+1]);
+    if(!TNAME[t]||n<0||n>=COLS*ROWS){$('cmsg').innerHTML='<div class="err">Invalid room code. Please check and try again.</div>';return}
+    const x=n%COLS,y=Math.floor(n/COLS);if((x===START.x&&y===START.y)||(x===DESK.x&&y===DESK.y))continue;o[key(x,y)]=t}
+  obs=o;moved=null;state.swapCode=s;afterRoomChange();
+  $('cmsg').innerHTML='<div class="msg ok">Room loaded. Now write a program that gets through it.</div>';
+}
+const EX={
+1:`# Moves only: no looking
+FORWARD 5
+TURN RIGHT
+FORWARD 7
+STOP`,
+2:`# Look before every step. Stop if something is in the way.
+REPEAT 5
+  LOOK
+  IF BLOCKED
+    STOP
+  END
+  FORWARD 1
+END
+TURN RIGHT
+REPEAT 7
+  LOOK
+  IF BLOCKED
+    STOP
+  END
+  FORWARD 1
+END`};
+function example(n){$('prog').value=EX[n];$('perr').textContent=''}
+function parse(text){
+  const lines=text.split('\n');let i=0;
+  function block(endAllowed){
+    const out=[];
+    while(i<lines.length){
+      const raw=lines[i],ln=i+1,s=raw.replace(/#.*/,'').trim().toUpperCase().replace(/\s+/g,' ');i++;
+      if(!s)continue;
+      let m;
+      if(s==='END'){if(endAllowed)return out;throw 'Line '+ln+': END without a REPEAT or IF above it.'}
+      if((m=s.match(/^FORWARD( \d+)?$/))){const n=m[1]?parseInt(m[1]):1;if(n<1||n>20)throw 'Line '+ln+': FORWARD needs a number from 1 to 20.';out.push({op:'F',n,ln})}
+      else if(s==='TURN LEFT')out.push({op:'L',ln});
+      else if(s==='TURN RIGHT')out.push({op:'R',ln});
+      else if(s==='LOOK')out.push({op:'LOOK',ln});
+      else if(s==='STOP')out.push({op:'STOP',ln});
+      else if((m=s.match(/^REPEAT (\d+)$/))){const n=parseInt(m[1]);if(n<1||n>30)throw 'Line '+ln+': REPEAT needs a number from 1 to 30.';out.push({op:'REP',n,body:block(true),ln,open:ln})}
+      else if(s==='IF BLOCKED'||s==='IF CLEAR'){out.push({op:'IF',cond:s.slice(3),body:block(true),ln})}
+      else if(/^(FORWARD|TURN|REPEAT|IF)/.test(s))throw 'Line '+ln+': "'+raw.trim()+'" is not complete. Check the commands list below.';
+      else throw 'Line '+ln+': I do not know "'+raw.trim()+'". Use FORWARD, TURN LEFT, TURN RIGHT, LOOK, IF BLOCKED, IF CLEAR, REPEAT, END or STOP.';
+    }
+    if(endAllowed)throw 'A REPEAT or IF is missing its END.';
+    return out;
+  }
+  return block(false);
+}
+function resetRobot(){if(running)return;robot={x:START.x,y:START.y,d:0,look:null,crashed:false};trail=[{x:START.x,y:START.y}];$('result').innerHTML='';$('log').innerHTML='';draw()}
+function* exec(prog,ctxs){
+  for(const c of prog){
+    if(c.op==='F'){for(let k=0;k<c.n;k++){
+      const nx=robot.x+DX[robot.d],ny=robot.y+DY[robot.d];
+      if(!inside(nx,ny)){robot.crashed=true;yield {ln:c.ln,txt:'FORWARD: hit the room wall',end:'crash',what:'the room wall'};return}
+      const o=obs[key(nx,ny)];
+      if(o){robot.crashed=true;yield {ln:c.ln,txt:'FORWARD: crashed into a '+TNAME[o],end:'crash',what:'a '+TNAME[o]};return}
+      robot.x=nx;robot.y=ny;robot.look=null;trail.push({x:nx,y:ny});
+      if(nx===DESK.x&&ny===DESK.y){yield {ln:c.ln,txt:'FORWARD: reached the desk',end:'reached'};return}
+      yield {ln:c.ln,txt:'FORWARD'};
+    }}
+    else if(c.op==='L'||c.op==='R'){robot.d=(robot.d+(c.op==='R'?1:3))%4;robot.look=null;yield {ln:c.ln,txt:'TURN '+(c.op==='R'?'RIGHT':'LEFT')}}
+    else if(c.op==='LOOK'){const nx=robot.x+DX[robot.d],ny=robot.y+DY[robot.d];
+      robot.look=!inside(nx,ny)||obs[key(nx,ny)]?'blocked':(nx===DESK.x&&ny===DESK.y?'desk':'clear');
+      yield {ln:c.ln,txt:'LOOK: '+(robot.look==='blocked'?(inside(nx,ny)?'a '+TNAME[obs[key(nx,ny)]]+' ahead':'room wall ahead'):robot.look==='desk'?'the desk is ahead':'clear')}}
+    else if(c.op==='STOP'){yield {ln:c.ln,txt:'STOP',end:'stop'};return}
+    else if(c.op==='IF'){
+      if(!robot.look){yield {ln:c.ln,txt:'IF '+c.cond+': the robot has not looked since it last moved or turned',end:'error',err:'Line '+c.ln+': the robot has not looked since it last moved or turned. Put LOOK just before IF.'};return}
+      const blocked=robot.look==='blocked';
+      if((c.cond==='BLOCKED')===blocked){const r=yield* exec(c.body);if(r==='done')return 'done'}
+    }
+    else if(c.op==='REP'){for(let k=0;k<c.n;k++){const r=yield* exec(c.body);if(r==='done')return 'done'}}
+    if(robot.crashed)return 'done';
+  }
+}
+function run(){
+  if(running)return;
+  if(!$('group').value.trim()){$('gerr').textContent='Enter your group number first.';$('group').focus();return}
+  let prog;try{prog=parse($('prog').value)}catch(e){$('perr').textContent=e;return}
+  if(!prog.length){$('perr').textContent='Write a program first, or press one of the examples.';return}
+  const afterSurprise=!!moved;
+  running=true;$('runBtn').disabled=true;resetRobotState();
+  const it=exec(prog);let steps=0,end=null,ev;
+  const tick=()=>{
+    const r=it.next();
+    if(r.done||steps>400){finish(end||(steps>400?'long':'ended'),ev,afterSurprise);return}
+    ev=r.value;steps++;$('log').innerHTML+=('line '+ev.ln+': '+esc(ev.txt))+'<br>';$('log').scrollTop=1e6;draw();
+    if(ev.end){end=ev.end;finish(end,ev,afterSurprise);return}
+    setTimeout(tick,$('fast').checked?60:260);
+  };
+  tick();
+}
+function resetRobotState(){robot={x:START.x,y:START.y,d:0,look:null,crashed:false};trail=[{x:START.x,y:START.y}];$('result').innerHTML='';$('log').innerHTML='';draw()}
+function finish(end,ev,afterSurprise){
+  running=false;$('runBtn').disabled=false;draw();
+  lastPath=trail.slice(1).filter(p=>!(p.x===DESK.x&&p.y===DESK.y));
+  let html,kind;
+  if(end==='reached'){kind='ok';html='<b>Success!</b> Your robot reached the desk safely ('+(trail.length-1)+' moves).'}
+  else if(end==='crash'){kind='bad';html='<b>Crash!</b> Your robot hit '+ev.what+' (line '+ev.ln+').'}
+  else if(end==='stop'&&robot.look==='blocked'){kind='ok';html='<b>Safe stop!</b> Your robot detected an obstacle and stopped. It has not reached the desk.'}
+  else if(end==='stop'){kind='info';html='Your robot stopped before reaching the desk.'}
+  else if(end==='error'){kind='bad';html=esc(ev.err)}
+  else if(end==='long'){kind='bad';html='The program ran too long without finishing.'}
+  else {kind='info';html='Your robot stopped before reaching the desk.'}
+  $('result').innerHTML='<div class="msg '+kind+'">'+html+'</div>';
+  const outcome=end==='reached'?'reached the desk':(end==='crash'?'crashed':(end==='stop'&&robot.look==='blocked'?'stopped safely':'stopped before the desk'));
+  state.runs++;state.last={outcome,prog:$('prog').value,code:$('code').textContent};
+  if(end==='reached')state.reached=true;
+  if(afterSurprise){state.surprised=true;state.surpriseRuns++;
+    if(end==='reached'||outcome==='stopped safely'){state.streak++;state.best=Math.max(state.best,state.streak);if(state.streak===3)$('result').innerHTML+='<div class="msg ok"><b>Well done!</b> Your robot avoided crashes in all 3 tests.</div>'}else state.streak=0;
+    moved=null;
+  }
+  if(state.swapCode&&end==='reached')state.swap=true;
+  checkTasks();
+}
+function checkTasks(){
+  $('t1').classList.toggle('done',Object.keys(obs).length>=3);
+  $('t2').classList.toggle('done',state.reached);
+  $('t3').classList.toggle('done',state.surprised);
+  $('t4').classList.toggle('done',state.best>=3);
+  $('t5').classList.toggle('done',state.swap);
+  $('streak').textContent=state.surpriseRuns?'('+Math.min(state.streak,3)+' of 3 without a crash)':'';
+}
+function surprise(){
+  if(running)return;
+  let path=lastPath.length?lastPath:[];
+  if(!path.length){for(let y=4;y>=0;y--)path.push({x:0,y});for(let x=1;x<7;x++)path.push({x,y:0})}
+  const free=path.filter(p=>!obs[key(p.x,p.y)]&&!(p.x===START.x&&p.y===START.y));
+  const keys=Object.keys(obs);
+  if(!free.length){$('smsg').innerHTML='<div class="msg info">Run the robot first, so the surprise knows its path.</div>';return}
+  const t=free[Math.floor(Math.random()*free.length)];
+  let from=null;
+  if(keys.length){from=keys[Math.floor(Math.random()*keys.length)];obs[key(t.x,t.y)]=obs[from];delete obs[from]}
+  else obs[key(t.x,t.y)]='c';
+  moved=key(t.x,t.y);resetRobot();updateCode();checkTasks();
+  $('smsg').innerHTML='<div class="msg info">An obstacle has moved (yellow outline). Run the same program again.</div>';
+}
+function downloadCard(){
+  const g=$('group').value.trim();
+  if(!g){$('kerr').textContent='Enter your group number first.';return}
+  if(!state.last){$('kerr').textContent='Run the robot at least once first.';return}
+  $('kerr').textContent='';
+  const W=1200,H=760,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),F='"Times New Roman", Times, serif';
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#7a0019';x.fillRect(0,0,W,110);
+  const draw2=()=>{
+    x.fillStyle='#fff';x.textAlign='center';x.font='bold 44px '+F;x.fillText('My Robot Safety Report',600,58);x.font='26px '+F;x.fillText('Robot Room  |  Group '+g,600,94);x.textAlign='left';
+    x.drawImage(cv,30,140,560,420);x.strokeStyle='#d6d2cc';x.strokeRect(30,140,560,420);
+    x.fillStyle='#7a0019';x.font='bold 28px '+F;x.fillText('Last run: '+state.last.outcome,620,160);
+    x.fillStyle='#1d1d1d';x.font='24px '+F;
+    x.fillText('Surprises without a crash, in a row (best): '+state.best,620,198);
+    x.fillText('Room code: '+state.last.code,620,232);
+    x.fillStyle='#7a0019';x.font='bold 24px '+F;x.fillText('Program',620,276);
+    x.fillStyle='#1d1d1d';x.font='19px "Courier New", monospace';
+    const pl=state.last.prog.split('\n').filter(l=>l.trim()&&!l.trim().startsWith('#'));let y=304;
+    pl.slice(0,11).forEach(l=>{x.fillText(l.slice(0,44),620,y);y+=24});if(pl.length>11)x.fillText('... ('+(pl.length-11)+' more lines)',620,y);
+    x.fillStyle='#1d1d1d';x.font='italic 27px '+F;x.textAlign='center';x.fillText('A robot that does not sense again fails when the world changes.',600,665);
+    x.fillStyle='#5a5a5a';x.font='20px '+F;x.fillText('AICTE QIP PG Programme in AI & DS  |  IIIT Kottayam  |  FACTS-H Lab',600,740);
+    const a=document.createElement('a');a.download='robot-safety-report-group-'+g.replace(/[^\w-]/g,'')+'.png';a.href=c.toDataURL('image/png');a.click();
+  };
+  const l1=new Image(),l2=new Image();let n=0;const done=()=>{if(++n===2)draw2()};
+  l1.onload=()=>{x.drawImage(l1,20,18,l1.width*74/l1.height,74);done()};l1.onerror=done;
+  l2.onload=()=>{x.drawImage(l2,W-94,18,74,74);done()};l2.onerror=done;
+  l1.src='logo-iiitk-white-text.png';l2.src='logo-factsh-white.png';
+}
+example(1);defaultRoom();
+</script>
+</body>
+</html>
